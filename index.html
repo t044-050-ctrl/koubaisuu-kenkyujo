@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>公倍数研究所</title>
+  <!-- ファビコン（★のSVGアイコン） -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4l8.6 17.4 19.2 2.8-13.9 13.5 3.3 19.1L32 47.8 14.8 56.8l3.3-19.1L4.2 24.2l19.2-2.8z' fill='%23facc15' stroke='%23eab308' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas（クリア証明書を画像として保存する用） -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <!-- Google Fonts: M PLUS Rounded 1c -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* 基本リセットと背景 */
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+      background: linear-gradient(135deg, #bae6fd 0%, #fef08a 50%, #fbcfe8 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #1e293b;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 16:9 メインステージ */
+    #app-stage {
+      width: min(100vw, 177.78vh);
+      height: min(100vh, 56.25vw);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background-color: rgba(255, 255, 255, 0.92);
+      background-image:
+        radial-gradient(rgba(56, 189, 248, 0.14) 2px, transparent 2px),
+        radial-gradient(rgba(250, 204, 21, 0.18) 2px, transparent 2px);
+      background-size: 36px 36px, 54px 54px;
+      background-position: 0 0, 18px 18px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+      border: 3px solid #ffffff;
+      border-radius: 16px;
+    }
+
+    @media (max-width: 900px) {
+      #app-stage {
+        border-radius: 0;
+        border: none;
+      }
+    }
+
+    /* ぷっくりボタンアニメーション */
+    .btn-pop {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-pop:active {
+      transform: translateY(2px) scale(0.97);
+    }
+
+    /* 倍数コースの数字ボタン */
+    .num-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #ffffff;
+      border: 2px solid #7dd3fc;
+      border-radius: 10px;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 16px;
+      cursor: pointer;
+      overflow: hidden;
+      min-width: 0;
+      min-height: 0;
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .num-cell:hover {
+      background-color: #f0f9ff;
+      border-color: #0284c7;
+    }
+    .num-cell.correct {
+      background-color: #fef08a !important;
+      border-color: #eab308 !important;
+      color: #713f12 !important;
+    }
+    .num-cell.correct::before {
+      content: '★';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      color: #f59e0b;
+      opacity: 0.5;
+      z-index: 0;
+      animation: starPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+    }
+    .num-cell span {
+      position: relative;
+      z-index: 1;
+    }
+
+    @keyframes starPop {
+      0% { transform: scale(0.3) rotate(-25deg); opacity: 0; }
+      70% { transform: scale(1.2) rotate(8deg); opacity: 0.7; }
+      100% { transform: scale(1) rotate(0deg); opacity: 0.45; }
+    }
+
+    /* 不正解時の揺れ */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-5px); }
+      40%, 80% { transform: translateX(5px); }
+    }
+    .shake {
+      animation: shake 0.38s ease;
+    }
+
+    /* 飛んでいく★ */
+    .flying-star {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      font-size: 46px;
+      line-height: 1;
+      color: #facc15;
+      text-shadow: 0 0 14px rgba(250, 204, 21, 0.95), 0 0 28px rgba(251, 146, 60, 0.75), 0 2px 5px rgba(146, 64, 14, 0.45);
+      will-change: transform, left, top, opacity;
+    }
+
+    /* キラキラの軌跡パーティクル */
+    .star-trail {
+      position: fixed;
+      z-index: 9998;
+      pointer-events: none;
+      line-height: 1;
+      will-change: transform, opacity;
+      animation: trailFade 0.55s ease-out forwards;
+    }
+
+    @keyframes trailFade {
+      0% { transform: translate(-50%, -50%) scale(1.1) rotate(0deg); opacity: 0.95; }
+      100% { transform: translate(-50%, -50%) scale(0.1) rotate(120deg); opacity: 0; }
+    }
+
+    /* 着地時のバースト */
+    @keyframes burstPop {
+      0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+      100% { transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) scale(0.2); opacity: 0; }
+    }
+    .star-burst {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      font-size: 16px;
+      animation: burstPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* ★スロットが光るアニメーション */
+    @keyframes slotGlow {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.45) rotate(18deg); }
+      100% { transform: scale(1); }
+    }
+    .slot-glow {
+      animation: slotGlow 0.5s ease;
+    }
+
+    /* ドラッグ用チップ */
+    .drag-chip {
+      cursor: grab;
+      touch-action: none;
+    }
+    .drag-chip:active {
+      cursor: grabbing;
+    }
+    .drag-chip.dragging {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      transform: scale(1.12);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    /* ドロップ枠のハイライト */
+    .drop-zone.highlight {
+      background-color: #fef08a !important;
+      border-color: #ca8a04 !important;
+      transform: scale(1.04);
+    }
+
+    /* タイル表示アニメーション */
+    @keyframes tileFadeIn {
+      from { opacity: 0; transform: scale(0.6); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .tile-anim {
+      animation: tileFadeIn 0.3s ease forwards;
+      opacity: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 紙吹雪用キャンバス -->
+  <canvas id="confetti-canvas" style="position: fixed; inset: 0; pointer-events: none; z-index: 9000;"></canvas>
+
+  <!-- 16:9 メインステージ -->
+  <div id="app-stage">
+
+    <!-- 共通ヘッダー -->
+    <header style="flex-shrink: 0; z-index: 40;" class="bg-white border-b-2 border-sky-200 px-4 py-2 flex items-center justify-between gap-2 shadow-sm">
+      <!-- 左：ホームボタン & タイトル/コース名 -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btn-home" onclick="goHome()" class="hidden btn-pop bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold px-3 py-1 rounded-full border-2 border-sky-300 text-xs sm:text-sm whitespace-nowrap">
+          🏠 ホーム
+        </button>
+        <div id="header-title" onclick="goHome()" class="font-extrabold text-base sm:text-lg text-sky-700 flex items-center gap-1 cursor-pointer truncate">
+          <span style="color: #f59e0b;">★</span>
+          <span>公倍数研究所</span>
+        </div>
+        <span id="header-course-badge" class="hidden bg-indigo-100 text-indigo-800 font-bold text-xs px-2.5 py-0.5 rounded-full border border-indigo-200 whitespace-nowrap"></span>
+      </div>
+
+      <!-- 中央：★コレクション枠（10個でゴール） -->
+      <div class="flex items-center gap-2 bg-amber-50 border-2 border-amber-300 rounded-full px-3.5 py-0.5 shrink-0">
+        <span class="text-xs sm:text-sm font-bold text-amber-800 hidden md:inline">ゴール</span>
+        <div id="star-slots" class="flex items-center gap-1">
+          <!-- JSで10個生成 -->
+        </div>
+        <span id="star-count-label" class="text-xs sm:text-sm font-extrabold text-amber-900 ml-1">0/10</span>
+      </div>
+
+      <!-- 右：サウンドON/OFFボタン -->
+      <button id="btn-mute" onclick="toggleMute()" class="btn-pop bg-pink-100 hover:bg-pink-200 text-pink-800 font-bold px-3 py-1 rounded-full border-2 border-pink-300 text-xs sm:text-sm flex items-center gap-1 shrink-0 whitespace-nowrap">
+        <span id="mute-icon">🔊</span>
+        <span id="mute-text">音ON</span>
+      </button>
+    </header>
+
+    <!-- メインコンテンツ領域 -->
+    <main style="flex: 1; min-height: 0; overflow: hidden;" class="w-full p-3 sm:p-4 flex flex-col">
+
+      <!-- ================================================================
+           1. タイトル・コース選択画面
+           ================================================================ -->
+      <section id="screen-home" class="w-full h-full flex flex-col items-center justify-center text-center">
+        <div class="mb-4">
+          <div class="inline-block bg-amber-100 border-2 border-amber-300 text-amber-800 font-bold text-xs sm:text-sm px-3 py-1 rounded-full mb-2">
+            小学5年生 算数ゲーム
+          </div>
+          <h1 class="text-3xl sm:text-5xl font-extrabold text-slate-800 tracking-wide mb-2">
+            <span style="color: #f59e0b;">★</span>
+            <span class="text-sky-600">公倍数</span><span class="text-pink-600">研究所</span>
+            <span style="color: #f59e0b;">★</span>
+          </h1>
+          <p class="text-slate-700 font-bold text-sm sm:text-base">
+            ★を <span class="text-amber-600 text-lg sm:text-xl font-extrabold">10こ</span> あつめて「公倍数博士」をめざそう！
+          </p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 sm:gap-5 w-full max-w-4xl">
+          <!-- コース1：倍数コース -->
+          <button onclick="startCourse('multiple')" class="btn-pop bg-white rounded-2xl p-4 sm:p-5 border-4 border-sky-400 shadow-md text-left flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 sm:w-14 sm:h-14 bg-sky-100 rounded-xl flex items-center justify-center text-2xl sm:text-3xl mb-2">
+                🎵
+              </div>
+              <div class="inline-block bg-sky-100 text-sky-800 text-xs font-bold px-2 py-0.5 rounded-full mb-1">コース 1</div>
+              <h2 class="text-base sm:text-xl font-extrabold text-sky-700 mb-1">倍数コース</h2>
+              <p class="text-xs sm:text-sm text-slate-700 leading-snug">
+                ならんだ数字から倍数をタップ！<br>
+                ドレミファソラシドで★が8こそろうと飛んでいくよ！
+              </p>
+            </div>
+            <div class="mt-3 text-right font-extrabold text-sky-600 text-sm">研究する ▶</div>
+          </button>
+
+          <!-- コース2：公倍数コース -->
+          <button onclick="startCourse('common')" class="btn-pop bg-white rounded-2xl p-4 sm:p-5 border-4 border-emerald-400 shadow-md text-left flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 sm:w-14 sm:h-14 bg-emerald-100 rounded-xl flex items-center justify-center text-2xl sm:text-3xl mb-2">
+                ✨
+              </div>
+              <div class="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-2 py-0.5 rounded-full mb-1">コース 2</div>
+              <h2 class="text-base sm:text-xl font-extrabold text-emerald-700 mb-1">公倍数コース</h2>
+              <p class="text-xs sm:text-sm text-slate-700 leading-snug">
+                大きい数の倍数から公倍数をさがそう！<br>
+                さいごは最小公倍数をわくにドラッグ！
+              </p>
+            </div>
+            <div class="mt-3 text-right font-extrabold text-emerald-600 text-sm">研究する ▶</div>
+          </button>
+
+          <!-- コース3：教科書チャレンジ -->
+          <button onclick="startCourse('textbook')" class="btn-pop bg-white rounded-2xl p-4 sm:p-5 border-4 border-pink-400 shadow-md text-left flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 sm:w-14 sm:h-14 bg-pink-100 rounded-xl flex items-center justify-center text-2xl sm:text-3xl mb-2">
+                📘
+              </div>
+              <div class="inline-block bg-pink-100 text-pink-800 text-xs font-bold px-2 py-0.5 rounded-full mb-1">コース 3</div>
+              <h2 class="text-base sm:text-xl font-extrabold text-pink-700 mb-1">教科書チャレンジ</h2>
+              <p class="text-xs sm:text-sm text-slate-700 leading-snug">
+                ダンスやタイル、ふんすいなど、教科書みたいなぶんしょうだいにちょうせん！
+              </p>
+            </div>
+            <div class="mt-3 text-right font-extrabold text-pink-600 text-sm">研究する ▶</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           3. 公倍数コース画面（大きい数から探してドラッグ・固定レイアウト）
+           ================================================================ -->
+      <section id="screen-common" class="hidden w-full h-full flex flex-col">
+        <div class="bg-white rounded-2xl border-4 border-emerald-300 shadow-md p-3 sm:p-4 flex flex-col justify-between h-full gap-2">
+          <!-- 1. 上部お題バー & STEPバッジ（高さ固定） -->
+          <div style="flex-shrink: 0;" class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="common-step-badge" class="bg-emerald-600 text-white font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full shadow-sm shrink-0">
+                STEP 1
+              </span>
+              <h2 class="text-lg sm:text-2xl font-extrabold text-slate-800 whitespace-nowrap">
+                <span id="common-small-label" class="text-sky-600">6</span> と
+                <span id="common-large-label" class="text-emerald-600">8</span> の公倍数
+              </h2>
+            </div>
+          </div>
+
+          <!-- 1行ガイドメッセージ（高さ固定） -->
+          <div id="common-guide" style="flex-shrink: 0;" class="bg-emerald-50 border-2 border-emerald-400 text-emerald-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate">
+            下（大きい数）の倍数から、公倍数をすべてタップしよう！
+          </div>
+
+          <!-- 2. 上段：参考（小さい数の倍数）多めに横並び表示（広く見やすく） -->
+          <div style="flex: 1; min-height: 0;" class="bg-slate-100 p-2 sm:p-3 rounded-xl border-2 border-slate-300 flex items-center gap-3">
+            <div class="shrink-0 w-24 sm:w-28 bg-white border-2 border-sky-300 rounded-xl py-2 px-2 text-center shadow-sm">
+              <div class="text-xs font-bold text-slate-500">さんこう</div>
+              <div id="common-row1-title" class="text-sm sm:text-base font-extrabold text-sky-700">6 の倍数</div>
+            </div>
+            <div id="common-row1" class="flex-1 flex flex-wrap overflow-y-auto gap-1.5 sm:gap-2 items-start content-start py-0.5 h-full">
+              <!-- JSで生成 -->
+            </div>
+          </div>
+
+          <!-- 2.5 中段：参考2（3つの数の公倍数問題のみ表示） -->
+          <div id="common-row-mid-wrap" style="flex: 1; min-height: 0;" class="hidden bg-slate-100 p-2 sm:p-3 rounded-xl border-2 border-slate-300 flex items-center gap-3">
+            <div class="shrink-0 w-24 sm:w-28 bg-white border-2 border-indigo-300 rounded-xl py-2 px-2 text-center shadow-sm">
+              <div class="text-xs font-bold text-slate-500">さんこう</div>
+              <div id="common-row-mid-title" class="text-sm sm:text-base font-extrabold text-indigo-700">3 の倍数</div>
+            </div>
+            <div id="common-row-mid" class="flex-1 flex flex-wrap overflow-y-auto gap-1.5 sm:gap-2 items-start content-start py-0.5 h-full">
+              <!-- JSで生成 -->
+            </div>
+          </div>
+
+          <!-- 2. 下段：操作エリア（大きい数の倍数）たっぷり10個表示（広く押しやすく） -->
+          <div style="flex: 1; min-height: 0;" class="bg-emerald-50 p-3 sm:p-4 rounded-xl border-4 border-emerald-400 flex items-center gap-3 shadow-sm">
+            <div class="shrink-0 w-24 sm:w-28 bg-emerald-600 text-white rounded-xl py-2.5 px-2 text-center shadow">
+              <div id="common-row2-sub" class="text-xs font-bold text-emerald-100">ここをタップ！</div>
+              <div id="common-row2-title" class="text-sm sm:text-base font-extrabold">8 の倍数</div>
+            </div>
+            <div id="common-row2" class="flex-1 flex flex-wrap overflow-y-auto gap-2 items-center content-center py-1 h-full">
+              <!-- JSで10個生成 -->
+            </div>
+          </div>
+
+          <!-- 3. 下部：最小公倍数の答え枠エリア（最初から固定配置・コンパクトに収める） -->
+          <div id="common-drag-area" style="flex-shrink: 0; min-height: 6.5rem;" class="bg-slate-100 border-4 border-dashed border-slate-300 rounded-2xl px-4 py-2 flex items-center justify-between gap-4 opacity-80 transition-colors">
+            <!-- 左：見つけた公倍数チップ置き場 -->
+            <div class="flex-1 flex flex-col justify-center items-center min-w-0">
+              <p id="common-chips-label" class="font-extrabold text-slate-500 text-xs sm:text-sm mb-1.5 truncate">
+                🔒 公倍数をぜんぶ見つけると、ここからえらべるよ
+              </p>
+              <div id="common-chips" class="flex flex-wrap justify-center items-center gap-2 min-h-[3rem]">
+                <span class="text-xs font-bold text-slate-400">STEP 1 をクリアしよう！</span>
+              </div>
+            </div>
+
+            <!-- 中央：最小公倍数の答え枠 -->
+            <div class="flex flex-col items-center shrink-0">
+              <span id="common-drop-label" class="text-xs font-extrabold text-slate-500 mb-1">最小公倍数</span>
+              <div id="common-drop-zone" class="drop-zone w-36 h-14 sm:w-44 sm:h-16 bg-slate-50 border-4 border-dashed border-slate-300 rounded-2xl flex items-center justify-center text-slate-400 font-extrabold text-xs sm:text-sm text-center px-2 transition-all">
+                待機中…
+              </div>
+            </div>
+
+            <!-- 右：次へボタン固定スロット -->
+            <div class="w-32 sm:w-40 shrink-0 flex items-center justify-center">
+              <button id="common-next-btn" onclick="nextCommonRound()" class="btn-pop bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-md whitespace-nowrap" style="visibility: hidden;">
+                つぎへ ▶
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           2. 倍数コース画面（数字が順番に横並び・ドレミファソラシド）
+           ================================================================ -->
+      <section id="screen-multiple" class="hidden w-full h-full flex flex-col">
+        <div class="bg-white rounded-2xl border-4 border-sky-300 shadow-md p-3 sm:p-4 flex flex-col justify-between h-full gap-2">
+          <div style="flex-shrink: 0;" class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-sky-600 text-white font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full">
+                コース 1
+              </span>
+              <h2 class="text-lg sm:text-2xl font-extrabold text-slate-800">
+                <span id="mult-target-label" class="text-sky-600 text-2xl sm:text-3xl">3</span> の倍数をさがそう！
+              </h2>
+            </div>
+          </div>
+
+          <div id="mult-guide" style="flex-shrink: 0;" class="bg-sky-50 border-2 border-sky-300 text-sky-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center">
+            小さい数からじゅんにタップすると「ドレミファソラシド♪」となるよ！（0は倍数に入れないよ）
+          </div>
+
+          <div id="mult-grid" style="flex: 1; min-height: 0; grid-auto-rows: 1fr;" class="grid grid-cols-7 sm:grid-cols-10 gap-1.5 sm:gap-2 p-2 bg-sky-50/70 rounded-xl border-2 border-sky-200 overflow-hidden">
+            <!-- JSで生成 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           4. 教科書チャレンジ画面（文章題・応用）
+           ================================================================ -->
+      <section id="screen-textbook" class="hidden w-full h-full flex flex-col">
+        <div class="bg-white rounded-2xl border-4 border-pink-300 shadow-md p-3 sm:p-4 flex flex-col justify-between h-full">
+          <!-- 上部情報 -->
+          <div style="flex-shrink: 0;" class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-pink-600 text-white font-bold text-xs px-2.5 py-0.5 rounded-full">
+                もんだい <span id="tb-index">1</span> / <span id="tb-total">50</span>
+              </span>
+              <span id="tb-badge" class="bg-amber-100 text-amber-800 font-bold text-xs px-2.5 py-0.5 rounded-full border border-amber-300">公倍数</span>
+            </div>
+            <button onclick="toggleTbHint()" class="btn-pop bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-xs px-3 py-1 rounded-full border-2 border-amber-300">
+              💡 ヒント
+            </button>
+          </div>
+
+          <!-- イラスト＆問題文 -->
+          <div style="flex-shrink: 0;" class="w-full flex items-center justify-center gap-5 bg-pink-50 rounded-xl p-4 sm:p-5 border-2 border-pink-200 mb-2">
+            <div id="tb-visual" class="w-24 h-24 sm:w-28 sm:h-28 shrink-0 bg-white rounded-xl border-2 border-pink-200 flex items-center justify-center">
+              <!-- SVG -->
+            </div>
+            <div class="flex-1 text-left">
+              <h3 id="tb-title" class="font-extrabold text-pink-700 text-lg sm:text-2xl mb-1.5">問題タイトル</h3>
+              <p id="tb-question" class="text-slate-800 font-bold text-base sm:text-xl leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- ヒント表示（数字パネル付き） -->
+          <div id="tb-hint-box" style="flex-shrink: 0;" class="hidden w-full bg-amber-50 border-2 border-amber-300 rounded-xl px-4 py-2.5 mb-2 text-amber-900 text-sm sm:text-base font-bold">
+            <div id="tb-hint-text" class="mb-2"></div>
+            <div id="tb-hint-panels" class="flex flex-col gap-1.5"></div>
+          </div>
+
+          <!-- 選択肢ボタン -->
+          <div id="tb-options" style="flex-shrink: 0;" class="w-full grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2">
+            <!-- JSで生成 -->
+          </div>
+
+          <!-- 正解・解説エリア -->
+          <div id="tb-feedback" class="hidden w-full flex-1 min-h-0 rounded-xl p-3.5 sm:p-4 border-2 flex items-center justify-between gap-4 overflow-hidden">
+            <div class="text-left min-w-0">
+              <div id="tb-feedback-title" class="font-extrabold text-base sm:text-lg mb-0.5"></div>
+              <p id="tb-feedback-text" class="text-xs sm:text-sm font-bold leading-relaxed"></p>
+            </div>
+            <div id="tb-diagram" class="shrink-0"></div>
+          </div>
+
+          <div style="flex-shrink: 0;" class="text-center mt-1">
+            <button id="tb-next-btn" onclick="nextTextbookRound()" class="hidden btn-pop bg-pink-600 hover:bg-pink-700 text-white font-extrabold text-base sm:text-lg px-7 py-2.5 rounded-full shadow">
+              次の問題へ ▶
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           5. ゴール画面（超豪華クリア証・ボタンは外に配置）
+           ================================================================ -->
+      <section id="screen-goal" class="hidden w-full h-full flex flex-col items-center justify-center text-center gap-3 p-2">
+        <!-- 超豪華クリア証（この枠だけをそのままスクショできる） -->
+        <div id="goal-certificate" class="relative bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100 rounded-3xl border-[6px] border-amber-400 shadow-2xl px-8 py-6 sm:px-12 sm:py-8 max-w-3xl w-full overflow-hidden">
+          <!-- 内側の二重飾り枠 -->
+          <div class="absolute inset-2 sm:inset-3 border-2 border-dashed border-amber-500/70 rounded-2xl pointer-events-none"></div>
+          <!-- 四隅のキラキラ -->
+          <span class="absolute top-3 left-4 text-xl sm:text-2xl text-amber-500 pointer-events-none">✦</span>
+          <span class="absolute top-3 right-4 text-xl sm:text-2xl text-amber-500 pointer-events-none">✦</span>
+          <span class="absolute bottom-3 left-4 text-xl sm:text-2xl text-amber-500 pointer-events-none">✦</span>
+          <span class="absolute bottom-3 right-4 text-xl sm:text-2xl text-amber-500 pointer-events-none">✦</span>
+
+          <div class="relative z-10 flex flex-col items-center gap-3 sm:gap-4">
+            <div class="inline-block bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-amber-950 font-extrabold text-xs sm:text-sm px-7 pt-2 pb-2.5 rounded-full shadow tracking-widest leading-normal">
+              ★ クリア証明書 ★
+            </div>
+            <div class="text-4xl sm:text-5xl leading-none drop-shadow">👑🏆👑</div>
+            <h2 id="goal-title" class="text-2xl sm:text-4xl font-extrabold text-amber-700 tracking-wide leading-tight drop-shadow-sm">
+              公倍数研究博士
+            </h2>
+            <div id="goal-course-name" class="inline-block bg-white/95 border-2 border-amber-400 text-sky-700 font-extrabold text-sm sm:text-lg px-6 pt-2 pb-2.5 rounded-full leading-normal shadow-sm">
+              公倍数コース クリア！
+            </div>
+            <p id="goal-clear-msg" class="text-slate-700 font-bold text-xs sm:text-base leading-normal">
+              10問全部クリア！ ★を 10こ 集めたよ！
+            </p>
+            <div class="text-xl sm:text-3xl tracking-widest leading-none drop-shadow-sm" style="color: #f59e0b;">
+              ★★★★★★★★★★
+            </div>
+            <div class="inline-block text-xs sm:text-sm font-bold text-amber-900 bg-amber-200/70 px-6 pt-2 pb-2.5 rounded-full leading-normal">
+              <span id="goal-date">2026年12月29日</span>
+              <span class="mx-2">／</span>
+              <span>公倍数研究所</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ボタンはクリア証の外に配置（スクショの邪魔にならない） -->
+        <div class="flex items-center gap-3 shrink-0">
+          <button id="btn-save-cert" onclick="saveCertificateImage()" class="btn-pop bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm sm:text-base px-6 py-2.5 rounded-full shadow-lg border-2 border-white">
+            📸 画像で保存
+          </button>
+          <button onclick="resetAndGoHome()" class="btn-pop bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-sm sm:text-base px-8 py-2.5 rounded-full shadow-lg border-2 border-white">
+            🏠 ホームに戻る
+          </button>
+          <button id="btn-goal-next" onclick="continueCurrentCourse()" class="btn-pop bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm sm:text-base px-6 py-2.5 rounded-full shadow-lg border-2 border-white">
+            次の問題へ ▶
+          </button>
+        </div>
+        <p id="cert-save-msg" class="text-xs sm:text-sm font-bold text-amber-800 h-4"></p>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 共通状態・サウンド・UIユーティリティ
+    // =========================================================================
+    const MAX_STARS = 10;
+    let currentCourse = null;
+    let starCount = 0;
+    let courseTotalClears = { multiple: 0, common: 0, textbook: 0 };
+    let isMuted = false;
+    let audioCtx = null;
+
+    // ドレミファソラシド（8音階）
+    const SCALE_NOTES = [
+      { name: 'ド', freq: 261.63 },
+      { name: 'レ', freq: 293.66 },
+      { name: 'ミ', freq: 329.63 },
+      { name: 'ファ', freq: 349.23 },
+      { name: 'ソ', freq: 392.00 },
+      { name: 'ラ', freq: 440.00 },
+      { name: 'シ', freq: 493.88 },
+      { name: 'ド', freq: 523.25 }
+    ];
+
+    // 重複なしで一巡するまでランダムに出題するデッキ
+    class QuestionDeck {
+      constructor(items) {
+        this.items = [...items];
+        this.queue = [];
+      }
+      shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+      next() {
+        if (this.queue.length === 0) {
+          this.queue = this.shuffle([...this.items]);
+        }
+        return this.queue.pop();
+      }
+      reset() {
+        this.queue = [];
+      }
+    }
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      document.getElementById('mute-icon').textContent = isMuted ? '🔇' : '🔊';
+      document.getElementById('mute-text').textContent = isMuted ? '音OFF' : '音ON';
+    }
+
+    function playTone(freq, duration = 0.22, type = 'triangle', volume = 0.18, delay = 0) {
+      if (isMuted) return;
+      try {
+        ensureAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(volume, audioCtx.currentTime + delay + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + delay);
+        osc.stop(audioCtx.currentTime + delay + duration + 0.02);
+      } catch (e) {}
+    }
+
+    function playNote(index) {
+      const note = SCALE_NOTES[index % SCALE_NOTES.length];
+      playTone(note.freq, 0.28, 'triangle', 0.22);
+      return note;
+    }
+
+    function playWrongSound() {
+      playTone(170, 0.16, 'sawtooth', 0.12, 0);
+      playTone(140, 0.22, 'sawtooth', 0.12, 0.1);
+    }
+
+    function playSparkleSound() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        playTone(f, 0.25, 'sine', 0.16, i * 0.06);
+      });
+    }
+
+    function playFanfareSound() {
+      [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => {
+        playTone(f, i === 5 ? 0.55 : 0.18, 'triangle', 0.2, i * 0.11);
+      });
+    }
+
+    // 画面切り替え
+    function showScreen(id) {
+      ['screen-home', 'screen-multiple', 'screen-common', 'screen-textbook', 'screen-goal'].forEach(s => {
+        const el = document.getElementById(s);
+        if (el) el.classList.toggle('hidden', s !== id);
+      });
+      const isHome = id === 'screen-home';
+      document.getElementById('btn-home').classList.toggle('hidden', isHome);
+      document.getElementById('header-course-badge').classList.toggle('hidden', isHome);
+    }
+
+    function goHome() {
+      currentCourse = null;
+      showScreen('screen-home');
+    }
+
+    function resetAndGoHome() {
+      starCount = 0;
+      renderStarSlots();
+      goHome();
+    }
+
+    function continueCurrentCourse() {
+      starCount = 0;
+      renderStarSlots();
+      if (currentCourse === 'multiple') {
+        showScreen('screen-multiple');
+        nextMultipleRound();
+      } else if (currentCourse === 'common') {
+        showScreen('screen-common');
+        nextCommonRound();
+      } else if (currentCourse === 'textbook') {
+        showScreen('screen-textbook');
+        nextTextbookRound();
+      } else {
+        goHome();
+      }
+    }
+
+    function startCourse(course) {
+      ensureAudio();
+      currentCourse = course;
+      starCount = 0;
+      courseTotalClears[course] = 0;
+      renderStarSlots();
+      const badge = document.getElementById('header-course-badge');
+      if (course === 'multiple') {
+        badge.textContent = '倍数コース';
+        multRoundCount = 0;
+        multFirstDeck.reset();
+        multSecondDeck.reset();
+        showScreen('screen-multiple');
+        nextMultipleRound();
+      } else if (course === 'common') {
+        badge.textContent = '公倍数コース';
+        commonTotalRounds = 0;
+        commonSingleDeck.reset();
+        commonFractDeck.reset();
+        commonTripleDeck.reset();
+        showScreen('screen-common');
+        nextCommonRound();
+      } else if (course === 'textbook') {
+        badge.textContent = '教科書チャレンジ';
+        textbookDeck.reset();
+        showScreen('screen-textbook');
+        nextTextbookRound();
+      }
+    }
+
+    // ★スロット描画
+    function renderStarSlots() {
+      const wrap = document.getElementById('star-slots');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      for (let i = 0; i < MAX_STARS; i++) {
+        const sp = document.createElement('span');
+        sp.id = `star-slot-${i}`;
+        sp.className = 'text-base sm:text-lg leading-none transition-transform';
+        sp.textContent = i < starCount ? '★' : '☆';
+        sp.style.color = i < starCount ? '#f59e0b' : '#cbd5e1';
+        wrap.appendChild(sp);
+      }
+      document.getElementById('star-count-label').textContent = `${starCount}/${MAX_STARS}`;
+    }
+
+    function addStar(delayMs = 0) {
+      setTimeout(() => {
+        if (starCount < MAX_STARS) {
+          starCount++;
+          renderStarSlots();
+          const slot = document.getElementById(`star-slot-${starCount - 1}`);
+          if (slot) {
+            slot.classList.remove('slot-glow');
+            void slot.offsetWidth;
+            slot.classList.add('slot-glow');
+          }
+        }
+        if (starCount >= MAX_STARS) {
+          setTimeout(showGoalScreen, 650);
+        }
+      }, delayMs);
+    }
+
+    // 飛んでいく★アニメーション
+    function animateSingleStarFromElement(el, onLand) {
+      if (!el) {
+        if (onLand) onLand();
+        return;
+      }
+      const targetSlot = document.getElementById(`star-slot-${Math.min(starCount, MAX_STARS - 1)}`) || document.getElementById('star-slots');
+      const r1 = el.getBoundingClientRect();
+      const r2 = targetSlot.getBoundingClientRect();
+      const star = document.createElement('div');
+      star.className = 'flying-star';
+      star.textContent = '★';
+      const sx = r1.left + r1.width / 2;
+      const sy = r1.top + r1.height / 2;
+      const ex = r2.left + r2.width / 2;
+      const ey = r2.top + r2.height / 2;
+      star.style.left = `${sx}px`;
+      star.style.top = `${sy}px`;
+      star.style.transform = 'translate(-50%, -50%) scale(0.9)';
+      document.body.appendChild(star);
+
+      const duration = 650;
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const x = sx + (ex - sx) * ease;
+        const y = sy + (ey - sy) * ease - Math.sin(t * Math.PI) * 90;
+        star.style.left = `${x}px`;
+        star.style.top = `${y}px`;
+        star.style.transform = `translate(-50%, -50%) scale(${1.1 - t * 0.5}) rotate(${t * 360}deg)`;
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          star.remove();
+          if (onLand) onLand();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    // 紙吹雪
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ['#facc15', '#38bdf8', '#f472b6', '#34d399', '#a78bfa', '#fb923c'];
+      const pieces = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 200,
+        w: 8 + Math.random() * 8,
+        h: 5 + Math.random() * 6,
+        vy: 3 + Math.random() * 4,
+        vx: (Math.random() - 0.5) * 3,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.2,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+      let frames = 0;
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vr;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 180) requestAnimationFrame(draw);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    function showGoalScreen() {
+      playFanfareSound();
+      launchConfetti();
+      if (currentCourse) {
+        courseTotalClears[currentCourse] = (courseTotalClears[currentCourse] || 0) + MAX_STARS;
+      }
+      const totalCleared = courseTotalClears[currentCourse] || MAX_STARS;
+      const level = Math.floor(totalCleared / MAX_STARS);
+
+      const titles = {
+        multiple: '倍数鑑定士',
+        common: '公倍数研究博士',
+        textbook: '公倍数★超★名誉博士'
+      };
+      const names = {
+        multiple: '倍数コース クリア！',
+        common: '公倍数コース クリア！',
+        textbook: '教科書チャレンジ クリア！'
+      };
+      const baseTitle = titles[currentCourse] || '公倍数博士';
+      const badgeHtml = `<span class="relative inline-flex items-center justify-center align-middle ml-1.5" style="width: 1.25em; height: 1.25em; line-height: 1;"><span class="text-amber-400" style="font-size: 1.25em;">★</span><span class="absolute font-extrabold text-amber-950" style="font-size: 0.52em; top: 53%; left: 50%; transform: translate(-50%, -50%);">${level}</span></span>`;
+      document.getElementById('goal-title').innerHTML = `${baseTitle}${badgeHtml}`;
+      document.getElementById('goal-course-name').textContent = names[currentCourse] || 'クリア！';
+      const clearMsg = document.getElementById('goal-clear-msg');
+      if (clearMsg) {
+        clearMsg.textContent = `${totalCleared}問全部クリア！ ★を ${totalCleared}こ 集めたよ！`;
+      }
+      const now = new Date();
+      document.getElementById('goal-date').textContent = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`;
+      document.getElementById('cert-save-msg').textContent = '';
+      showScreen('screen-goal');
+    }
+
+    async function saveCertificateImage() {
+      const msg = document.getElementById('cert-save-msg');
+      const target = document.getElementById('goal-certificate');
+      if (typeof html2canvas === 'undefined' || !target) {
+        msg.textContent = '画像保存の準備ができませんでした。';
+        return;
+      }
+      try {
+        msg.textContent = '画像を作成中…';
+        const canvas = await html2canvas(target, { scale: 2, backgroundColor: null });
+        const link = document.createElement('a');
+        link.download = 'koubaisuu_master.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        msg.textContent = 'クリア証明書を保存しました！';
+      } catch (e) {
+        msg.textContent = '保存に失敗しました。スクリーンショットで保存してね。';
+      }
+    }
+
+    // =========================================================================
+    // 2. コース1：倍数コース（0〜89・最初の8問は1桁・9問目以降は九九表の答え2〜50）
+    // =========================================================================
+    const MULT_MAX_NUM = 89;
+    const MULT_FIRST_POOL = [2, 3, 4, 5, 6, 7, 8, 9];
+    const MULT_SECOND_POOL = [
+      2, 3, 4, 5, 6, 7, 8, 9,
+      10, 12, 14, 15, 16, 18, 20, 21, 24, 25, 27, 28, 30, 32, 35, 36, 40, 42
+    ];
+    const multFirstDeck = new QuestionDeck(MULT_FIRST_POOL);
+    const multSecondDeck = new QuestionDeck(MULT_SECOND_POOL);
+    let multRoundCount = 0;
+    let currentMultTarget = 3;
+    let currentMultGoalCount = 8;
+    let multFound = [];
+    let multCleared = false;
+
+    function nextMultipleRound() {
+      multRoundCount++;
+      currentMultTarget = multRoundCount <= 8 ? multFirstDeck.next() : multSecondDeck.next();
+      currentMultGoalCount = Math.min(8, Math.floor(MULT_MAX_NUM / currentMultTarget));
+      multFound = [];
+      multCleared = false;
+
+      document.getElementById('mult-target-label').textContent = currentMultTarget;
+      const guide = document.getElementById('mult-guide');
+      guide.className = 'bg-sky-50 border-2 border-sky-300 text-sky-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+      guide.textContent = `小さい数からじゅんに ${currentMultGoalCount}こ タップしよう！（0は倍数に入れないよ）`;
+
+      const grid = document.getElementById('mult-grid');
+      grid.innerHTML = '';
+      for (let i = 0; i <= MULT_MAX_NUM; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'num-cell';
+        btn.id = `mult-cell-${i}`;
+        btn.innerHTML = `<span>${i}</span>`;
+        btn.onclick = () => onMultipleTap(i, btn);
+        grid.appendChild(btn);
+      }
+    }
+
+    function onMultipleTap(n, btn) {
+      if (multCleared || multFound.includes(n)) return;
+      const expected = currentMultTarget * (multFound.length + 1);
+      const guide = document.getElementById('mult-guide');
+
+      if (n === expected) {
+        multFound.push(n);
+        btn.classList.add('correct');
+        playNote(multFound.length - 1);
+        const remain = currentMultGoalCount - multFound.length;
+
+        if (remain > 0) {
+          guide.className = 'bg-amber-50 border-2 border-amber-400 text-amber-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+          guide.textContent = `せいかい！ ${currentMultTarget} × ${multFound.length} ＝ ${n}！ あと ${remain}こ！`;
+        } else {
+          multCleared = true;
+          playSparkleSound();
+          guide.className = 'bg-emerald-50 border-2 border-emerald-400 text-emerald-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+          guide.textContent = `★ コンプリート！ ${currentMultTarget} の倍数を ${currentMultGoalCount}こ 見つけたよ！`;
+          // 見つけたすべてのパネルから★が順番に飛ぶ
+          multFound.forEach((val, idx) => {
+            const cell = document.getElementById(`mult-cell-${val}`);
+            setTimeout(() => {
+              animateSingleStarFromElement(cell, idx === multFound.length - 1 ? () => {
+                addStar(0);
+                if (starCount < MAX_STARS) {
+                  setTimeout(nextMultipleRound, 900);
+                }
+              } : null);
+            }, idx * 110);
+          });
+        }
+      } else {
+        playWrongSound();
+        btn.classList.remove('shake');
+        void btn.offsetWidth;
+        btn.classList.add('shake');
+        guide.className = 'bg-rose-50 border-2 border-rose-300 text-rose-800 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+        guide.textContent = n === 0
+          ? '0 は倍数に入れないよ！ つぎの数をさがそう！'
+          : `おしい！ ${currentMultTarget} × ${multFound.length + 1} はいくつかな？`;
+      }
+    }
+
+    // =========================================================================
+    // 3. コース2：公倍数コース（1〜9問目1桁・10/20/30問目は3つの数・11問目以降は通分ペア）
+    // =========================================================================
+    const COMMON_SINGLE_PAIRS = [
+      [2, 3], [2, 5], [2, 7], [2, 9],
+      [3, 4], [3, 5], [3, 7], [3, 8],
+      [4, 5], [4, 6], [4, 7], [4, 9],
+      [5, 6], [5, 8], [6, 8]
+    ];
+    const COMMON_FRACT_PAIRS = [
+      [2, 3], [2, 5], [3, 4], [3, 5], [3, 6], [3, 8], [4, 5], [4, 6],
+      [4, 8], [4, 9], [4, 10], [5, 6], [5, 8], [5, 10], [6, 8], [6, 9],
+      [6, 10], [6, 12], [8, 10], [8, 12], [9, 12], [10, 12], [10, 15], [12, 15], [12, 18]
+    ];
+    const COMMON_TRIPLE_SETS = [
+      [2, 3, 4], [2, 3, 5], [2, 4, 6], [2, 3, 6], [3, 4, 6],
+      [2, 4, 5], [2, 5, 6], [3, 4, 8], [3, 5, 6], [4, 6, 8],
+      [2, 4, 8], [2, 3, 8], [3, 6, 9], [4, 6, 12], [2, 6, 9]
+    ];
+
+    const commonSingleDeck = new QuestionDeck(COMMON_SINGLE_PAIRS);
+    const commonFractDeck = new QuestionDeck(COMMON_FRACT_PAIRS);
+    const commonTripleDeck = new QuestionDeck(COMMON_TRIPLE_SETS);
+    let commonTotalRounds = 0;
+    let commonCurrentNums = [6, 8];
+    let commonLCM = 24;
+    let commonTargets = [];
+    let commonFound = [];
+    let commonStep = 1;
+    let commonCleared = false;
+
+    function gcd(a, b) {
+      return b === 0 ? a : gcd(b, a % b);
+    }
+    function lcm(a, b) {
+      return (a * b) / gcd(a, b);
+    }
+
+    function nextCommonRound() {
+      commonTotalRounds++;
+      const isTriple = (commonTotalRounds % 10 === 0);
+      commonFound = [];
+      commonStep = 1;
+      commonCleared = false;
+
+      if (isTriple) {
+        commonCurrentNums = [...commonTripleDeck.next()].sort((a, b) => a - b);
+        commonLCM = lcm(lcm(commonCurrentNums[0], commonCurrentNums[1]), commonCurrentNums[2]);
+      } else {
+        const pair = commonTotalRounds <= 9 ? commonSingleDeck.next() : commonFractDeck.next();
+        commonCurrentNums = [...pair].sort((a, b) => a - b);
+        commonLCM = lcm(commonCurrentNums[0], commonCurrentNums[1]);
+      }
+
+      const large = commonCurrentNums[commonCurrentNums.length - 1];
+      const largeList = Array.from({ length: 10 }, (_, i) => large * (i + 1));
+      commonTargets = largeList.filter(v => commonCurrentNums.every(n => v % n === 0));
+      const maxVal = largeList[largeList.length - 1];
+
+      document.getElementById('common-step-badge').textContent = isTriple ? `ラスト${commonTotalRounds}問目` : 'STEP 1';
+      document.getElementById('common-small-label').textContent = isTriple
+        ? `${commonCurrentNums[0]} と ${commonCurrentNums[1]}`
+        : `${commonCurrentNums[0]}`;
+      document.getElementById('common-large-label').textContent = `${large}`;
+
+      const guide = document.getElementById('common-guide');
+      guide.className = 'bg-emerald-50 border-2 border-emerald-400 text-emerald-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate';
+      guide.textContent = isTriple
+        ? '下（いちばん大きい数）の倍数から、3つの数に共通する公倍数をすべてタップしよう！'
+        : '下（大きい数）の倍数から、公倍数をすべてタップしよう！';
+
+      // 参考1
+      document.getElementById('common-row1-title').textContent = `${commonCurrentNums[0]} の倍数`;
+      const row1 = document.getElementById('common-row1');
+      row1.innerHTML = '';
+      for (let v = commonCurrentNums[0]; v <= maxVal; v += commonCurrentNums[0]) {
+        const d = document.createElement('div');
+        d.className = 'px-2.5 py-1 rounded-lg bg-white border-2 border-sky-200 text-sky-900 font-extrabold text-xs sm:text-sm';
+        d.textContent = v;
+        row1.appendChild(d);
+      }
+
+      // 参考2（3つの数のときのみ表示）
+      const midWrap = document.getElementById('common-row-mid-wrap');
+      if (isTriple) {
+        midWrap.classList.remove('hidden');
+        document.getElementById('common-row-mid-title').textContent = `${commonCurrentNums[1]} の倍数`;
+        const rowMid = document.getElementById('common-row-mid');
+        rowMid.innerHTML = '';
+        for (let v = commonCurrentNums[1]; v <= maxVal; v += commonCurrentNums[1]) {
+          const d = document.createElement('div');
+          d.className = 'px-2.5 py-1 rounded-lg bg-white border-2 border-indigo-200 text-indigo-900 font-extrabold text-xs sm:text-sm';
+          d.textContent = v;
+          rowMid.appendChild(d);
+        }
+      } else {
+        midWrap.classList.add('hidden');
+      }
+
+      // 操作エリア（大きい数の倍数10個）
+      document.getElementById('common-row2-title').textContent = `${large} の倍数`;
+      const row2 = document.getElementById('common-row2');
+      row2.innerHTML = '';
+      largeList.forEach(v => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-pop px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100 border-2 border-emerald-400 text-emerald-900 font-extrabold text-sm sm:text-lg shadow-sm min-w-[3.4rem]';
+        btn.textContent = v;
+        btn.onclick = () => onCommonTap(v, btn);
+        row2.appendChild(btn);
+      });
+
+      // 下部ドラッグエリア初期化
+      const dragArea = document.getElementById('common-drag-area');
+      dragArea.className = 'bg-slate-100 border-4 border-dashed border-slate-300 rounded-2xl px-4 py-2 flex items-center justify-between gap-4 opacity-80 transition-colors';
+      document.getElementById('common-chips-label').textContent = '🔒 公倍数をぜんぶ見つけると、ここからえらべるよ';
+      document.getElementById('common-chips').innerHTML = '<span class="text-xs font-bold text-slate-400">STEP 1 をクリアしよう！</span>';
+      const dropZone = document.getElementById('common-drop-zone');
+      dropZone.className = 'drop-zone w-36 h-14 sm:w-44 sm:h-16 bg-slate-50 border-4 border-dashed border-slate-300 rounded-2xl flex items-center justify-center text-slate-400 font-extrabold text-xs sm:text-sm text-center px-2 transition-all';
+      dropZone.textContent = '待機中…';
+      document.getElementById('common-next-btn').style.visibility = 'hidden';
+    }
+
+    function onCommonTap(val, btn) {
+      if (commonStep !== 1 || commonFound.includes(val)) return;
+      const guide = document.getElementById('common-guide');
+      if (commonTargets.includes(val)) {
+        commonFound.push(val);
+        btn.className = 'px-3.5 py-2 rounded-xl bg-yellow-200 border-2 border-amber-500 text-amber-900 font-extrabold text-sm sm:text-lg shadow min-w-[3.4rem]';
+        playNote(commonFound.length - 1);
+        const remain = commonTargets.length - commonFound.length;
+        if (remain > 0) {
+          guide.textContent = `せいかい！ ${val} は公倍数だよ！ あと ${remain}こ！`;
+        } else {
+          commonStep = 2;
+          playSparkleSound();
+          activateCommonStep2();
+        }
+      } else {
+        playWrongSound();
+        btn.classList.remove('shake');
+        void btn.offsetWidth;
+        btn.classList.add('shake');
+        guide.textContent = `おしい！ ${val} は上の「さんこう」の列にあるかな？`;
+      }
+    }
+
+    function activateCommonStep2() {
+      document.getElementById('common-step-badge').textContent = 'STEP 2';
+      const guide = document.getElementById('common-guide');
+      guide.className = 'bg-amber-50 border-2 border-amber-400 text-amber-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate';
+      guide.textContent = '見つけた公倍数の中から「最小公倍数」をえらんでタップ（またはドロップ）しよう！';
+
+      const dragArea = document.getElementById('common-drag-area');
+      dragArea.className = 'bg-amber-50 border-4 border-dashed border-amber-400 rounded-2xl px-4 py-2 flex items-center justify-between gap-4 transition-colors';
+      document.getElementById('common-chips-label').textContent = 'いちばん小さい公倍数（最小公倍数）をえらぼう！';
+      const dropZone = document.getElementById('common-drop-zone');
+      dropZone.className = 'drop-zone w-36 h-14 sm:w-44 sm:h-16 bg-white border-4 border-dashed border-amber-400 rounded-2xl flex items-center justify-center text-amber-600 font-extrabold text-xs sm:text-sm text-center px-2 transition-all';
+      dropZone.textContent = 'ここに入るよ！';
+
+      const chips = document.getElementById('common-chips');
+      chips.innerHTML = '';
+      [...commonFound].sort((a, b) => a - b).forEach(val => {
+        const chip = document.createElement('button');
+        chip.className = 'drag-chip btn-pop px-4 py-2 rounded-xl bg-white hover:bg-amber-100 border-2 border-amber-400 text-amber-900 font-extrabold text-base sm:text-lg shadow';
+        chip.textContent = val;
+        chip.onclick = () => checkCommonLCM(val, chip);
+        chips.appendChild(chip);
+      });
+    }
+
+    function checkCommonLCM(val, chip) {
+      if (commonCleared) return;
+      const guide = document.getElementById('common-guide');
+      const dropZone = document.getElementById('common-drop-zone');
+      if (val === commonLCM) {
+        commonCleared = true;
+        playSparkleSound();
+        dropZone.className = 'w-36 h-14 sm:w-44 sm:h-16 bg-yellow-200 border-4 border-amber-500 rounded-2xl flex items-center justify-center text-amber-900 font-extrabold text-xl sm:text-2xl shadow';
+        dropZone.textContent = `★ ${val} ★`;
+        guide.className = 'bg-emerald-50 border-2 border-emerald-400 text-emerald-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate';
+        guide.textContent = `★ 大正解！ 最小公倍数は ${val} だよ！`;
+        animateSingleStarFromElement(dropZone, () => {
+          addStar(0);
+          if (starCount < MAX_STARS) {
+            document.getElementById('common-next-btn').style.visibility = 'visible';
+          }
+        });
+      } else {
+        playWrongSound();
+        chip.classList.remove('shake');
+        void chip.offsetWidth;
+        chip.classList.add('shake');
+        guide.textContent = `おしい！ ${val} より小さい公倍数があるよ！`;
+      }
+    }
+
+    // =========================================================================
+    // 5. コース3：教科書チャレンジ（文章題・応用・計50問）
+    // =========================================================================
+    const TEXTBOOK_QUESTIONS = [
+      // --- 1. ダンスの組みかえ（数値バリエーション） ---
+      {
+        badge: '公倍数',
+        title: 'ダンスの組みかえ ①',
+        question: '3人1組から4人1組に組みかえをします。全部で何人のときに、組みかえがうまくいきますか？（いちばん少ない人数をえらぼう）',
+        hint: '3の倍数（3, 6, 9, 12...）と4の倍数（4, 8, 12...）の両方にある、いちばん小さい数をさがそう！',
+        hintNums: [3, 4],
+        hintMax: 24,
+        options: ['7人', '10人', '12人', '16人'],
+        answer: '12人',
+        explanation: '3と4の最小公倍数は 12 なので、12人のときにうまく組みかえができます！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="30" cy="35" r="10" fill="#38bdf8"/><rect x="20" y="47" width="20" height="24" rx="8" fill="#0284c7"/>
+          <circle cx="50" cy="30" r="10" fill="#facc15"/><rect x="40" y="42" width="20" height="28" rx="8" fill="#ca8a04"/>
+          <circle cx="70" cy="35" r="10" fill="#f472b6"/><rect x="60" y="47" width="20" height="24" rx="8" fill="#db2777"/>
+          <text x="50" y="90" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">3人 ⇔ 4人</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '公倍数',
+        title: 'ダンスの組みかえ ②',
+        question: '4人1組から6人1組に組みかえをします。全部で何人のときに、組みかえがうまくいきますか？（いちばん少ない人数をえらぼう）',
+        hint: '6の倍数（6, 12, 18...）から、4でわり切れる数をさがそう！',
+        hintNums: [4, 6],
+        hintMax: 24,
+        options: ['10人', '12人', '18人', '24人'],
+        answer: '12人',
+        explanation: '4と6の最小公倍数は 12 なので、12人のときにうまく組みかえができます！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="30" cy="35" r="10" fill="#38bdf8"/><rect x="20" y="47" width="20" height="24" rx="8" fill="#0284c7"/>
+          <circle cx="50" cy="30" r="10" fill="#facc15"/><rect x="40" y="42" width="20" height="28" rx="8" fill="#ca8a04"/>
+          <circle cx="70" cy="35" r="10" fill="#f472b6"/><rect x="60" y="47" width="20" height="24" rx="8" fill="#db2777"/>
+          <text x="50" y="90" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">4人 ⇔ 6人</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '公倍数',
+        title: 'グループ分け',
+        question: '5人1組でも6人1組でも、あまりが出ないようにグループ分けができます。子どもは少なくても何人いますか？',
+        hint: '6の倍数（6, 12, 18, 24, 30...）から、5でわり切れる数をさがそう！',
+        hintNums: [5, 6],
+        hintMax: 30,
+        options: ['11人', '24人', '30人', '36人'],
+        answer: '30人',
+        explanation: '5と6の最小公倍数は 30 なので、少なくても30人います！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="30" cy="35" r="10" fill="#38bdf8"/><rect x="20" y="47" width="20" height="24" rx="8" fill="#0284c7"/>
+          <circle cx="50" cy="30" r="10" fill="#a7f3d0"/><rect x="40" y="42" width="20" height="28" rx="8" fill="#059669"/>
+          <circle cx="70" cy="35" r="10" fill="#f472b6"/><rect x="60" y="47" width="20" height="24" rx="8" fill="#db2777"/>
+          <text x="50" y="90" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">5人 ⇔ 6人</text>
+        </svg>`,
+        diagram: null
+      },
+      // --- 2. タイルで正方形（1辺の長さ・数値バリエーション） ---
+      {
+        badge: '最小公倍数',
+        title: 'タイルで正方形（1辺の長さ）①',
+        question: 'たて6cm、横8cmの長方形のタイルをならべて、いちばん小さい正方形をつくります。1辺の長さは何cmになりますか？',
+        hint: 'たては6の倍数、横は8の倍数になるよ。6と8の最小公倍数をもとめよう！',
+        hintNums: [6, 8],
+        hintMax: 48,
+        options: ['14cm', '16cm', '24cm', '48cm'],
+        answer: '24cm',
+        explanation: '6と8の最小公倍数は 24 なので、1辺は 24cm になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="30" width="60" height="45" rx="4" fill="#a7f3d0" stroke="#059669" stroke-width="3"/>
+          <text x="50" y="22" text-anchor="middle" font-size="12" font-weight="bold" fill="#065f46">8cm</text>
+          <text x="10" y="57" text-anchor="middle" font-size="11" font-weight="bold" fill="#065f46" transform="rotate(-90 10 57)">6cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(6, 8, 4, 3, 24)
+      },
+      {
+        badge: '最小公倍数',
+        title: 'タイルで正方形（1辺の長さ）②',
+        question: 'たて4cm、横6cmの長方形のタイルをならべて、いちばん小さい正方形をつくります。1辺の長さは何cmになりますか？',
+        hint: '4と6の最小公倍数をもとめよう！',
+        hintNums: [4, 6],
+        hintMax: 24,
+        options: ['10cm', '12cm', '18cm', '24cm'],
+        answer: '12cm',
+        explanation: '4と6の最小公倍数は 12 なので、1辺は 12cm になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="30" width="60" height="40" rx="4" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/>
+          <text x="50" y="22" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">6cm</text>
+          <text x="10" y="55" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1" transform="rotate(-90 10 55)">4cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(4, 6, 3, 2, 12)
+      },
+      {
+        badge: '最小公倍数',
+        title: 'タイルで正方形（1辺の長さ）③',
+        question: 'たて6cm、横9cmの長方形のタイルをならべて、いちばん小さい正方形をつくります。1辺の長さは何cmになりますか？',
+        hint: '9の倍数（9, 18, 27...）から、6でわり切れる数をさがそう！',
+        hintNums: [6, 9],
+        hintMax: 36,
+        options: ['15cm', '18cm', '27cm', '54cm'],
+        answer: '18cm',
+        explanation: '6と9の最小公倍数は 18 なので、1辺は 18cm になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="30" width="60" height="40" rx="4" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <text x="50" y="22" text-anchor="middle" font-size="12" font-weight="bold" fill="#92400e">9cm</text>
+          <text x="10" y="55" text-anchor="middle" font-size="11" font-weight="bold" fill="#92400e" transform="rotate(-90 10 55)">6cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(6, 9, 3, 2, 18)
+      },
+      // --- 3. タイル応用（まい数） ---
+      {
+        badge: 'タイル応用',
+        title: 'タイルで正方形（まい数）①',
+        question: 'たて6cm、横8cmのタイルで1辺24cmの正方形をつくるとき、タイルはたてに何まい、横に何まいならべますか？',
+        hint: '24 ÷ 6 と 24 ÷ 8 を計算してみよう！',
+        hintNums: [6, 8],
+        hintMax: 24,
+        options: ['たて3まい、横4まい', 'たて4まい、横3まい', 'たて6まい、横8まい', 'たて2まい、横3まい'],
+        answer: 'たて4まい、横3まい',
+        explanation: 'たては 24÷6＝4まい、横は 24÷8＝3まい ならべます！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="20" width="20" height="15" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <rect x="40" y="20" width="20" height="15" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+          <rect x="60" y="20" width="20" height="15" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <text x="50" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">1辺 24cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(6, 8, 4, 3, 24)
+      },
+      {
+        badge: 'タイル応用',
+        title: 'タイルで正方形（まい数）②',
+        question: 'たて4cm、横6cmのタイルで1辺12cmの正方形をつくるとき、タイルは全部で何まい必要ですか？',
+        hint: 'たては 12÷4＝3まい、横は 12÷6＝2まい だから、3×2 を計算しよう！',
+        hintNums: [4, 6],
+        hintMax: 12,
+        options: ['5まい', '6まい', '8まい', '12まい'],
+        answer: '6まい',
+        explanation: 'たて3まい × 横2まい ＝ 全部で6まい必要です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="25" y="20" width="25" height="18" fill="#a7f3d0" stroke="#059669" stroke-width="2"/>
+          <rect x="50" y="20" width="25" height="18" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+          <text x="50" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#065f46">1辺 12cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(4, 6, 3, 2, 12)
+      },
+      // --- 4. 時こく・同時発射（ふんすい・電車・バス・鐘） ---
+      {
+        badge: '時こく',
+        title: 'ふんすいの同時発射 ①',
+        question: '上のふんすいは10分ごと、下のふんすいは6分ごとに水をふき上げます。午前10時に同時だったあと、次に同時にふき上げるのは何時何分ですか？',
+        hint: '10と6の最小公倍数は何分かな？ 午前10時にその分数をたそう！',
+        hintNums: [6, 10],
+        hintMax: 60,
+        options: ['午前10時16分', '午前10時20分', '午前10時30分', '午前11時00分'],
+        answer: '午前10時30分',
+        explanation: '10と6の最小公倍数は 30 なので、30分後の午前10時30分です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <path d="M50 75 Q30 30 20 45" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 75 Q70 30 80 45" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 75 Q50 15 50 30" fill="none" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/>
+          <rect x="25" y="75" width="50" height="12" rx="6" fill="#64748b"/>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: '電車とバスの同時発車',
+        question: 'Aえきでは、電車は8分ごと、バスは12分ごとに発車します。午前6時45分に同時発車したあと、次に同時に発車するのは何時何分ですか？',
+        hint: '8と12の最小公倍数は24分。6時45分から24分後は何時何分かな？',
+        hintNums: [8, 12],
+        hintMax: 36,
+        options: ['午前7時05分', '午前7時09分', '午前7時15分', '午前7時20分'],
+        answer: '午前7時09分',
+        explanation: '8と12の最小公倍数は 24 なので、午前6時45分の24分後は 午前7時09分 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="18" y="30" width="64" height="36" rx="8" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/>
+          <circle cx="34" cy="70" r="7" fill="#334155"/><circle cx="66" cy="70" r="7" fill="#334155"/>
+          <text x="50" y="54" text-anchor="middle" font-size="13" font-weight="bold" fill="#0369a1">8分 / 12分</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: '2つのベル',
+        question: 'Aのベルは15分ごと、Bのベルは20分ごとになります。午前9時に同時になったあと、次に同時になるのは何時何分ですか？',
+        hint: '20の倍数（20, 40, 60...）から、15でわり切れる数をさがそう！',
+        hintNums: [15, 20],
+        hintMax: 60,
+        options: ['午前9時35分', '午前9時45分', '午前10時00分', '午前10時30分'],
+        answer: '午前10時00分',
+        explanation: '15と20の最小公倍数は 60（1時間）なので、次に同時になるのは 午前10時00分 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <path d="M50 18 C32 18 24 34 24 55 L16 68 L84 68 L76 55 C76 34 68 18 50 18 Z" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <circle cx="50" cy="75" r="8" fill="#d97706"/>
+        </svg>`,
+        diagram: null
+      },
+      // --- 5. おかいもの（セット売り） ---
+      {
+        badge: 'おかいもの',
+        title: 'あめとガムを同じ数だけ',
+        question: '1ふくろに 6こ入りのあめと、8こ入りのガムがあります。同じ数ずつ買うには、少なくてもそれぞれ何こずつになりますか？',
+        hint: '6と8の最小公倍数が答えだよ！',
+        hintNums: [6, 8],
+        hintMax: 32,
+        options: ['14こ', '16こ', '24こ', '48こ'],
+        answer: '24こ',
+        explanation: '6と8の最小公倍数は 24 なので、それぞれ 24こずつ（あめ4ふくろ、ガム3ふくろ）になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="38" cy="50" r="18" fill="#fbcfe8" stroke="#db2777" stroke-width="3"/>
+          <circle cx="62" cy="50" r="18" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <text x="38" y="55" text-anchor="middle" font-size="13" font-weight="bold" fill="#9d174d">6</text>
+          <text x="62" y="55" text-anchor="middle" font-size="13" font-weight="bold" fill="#92400e">8</text>
+        </svg>`,
+        diagram: null
+      },
+      // --- 6. 3つの数の最小公倍数（数値バリエーション） ---
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ①',
+        question: '4と6と9の公倍数のうち、いちばん小さい数（最小公倍数）はいくつですか？',
+        hint: 'いちばん大きい「9」の倍数（9, 18, 27, 36...）から、4でも6でもわり切れる数をさがそう！',
+        hintNums: [4, 6, 9],
+        hintMax: 36,
+        options: ['18', '24', '36', '72'],
+        answer: '36',
+        explanation: '9の倍数の中で 36 は 4でも6でもわり切れる最小公倍数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#0369a1">4</text>
+          <circle cx="68" cy="40" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#15803d">6</text>
+          <circle cx="50" cy="70" r="22" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="20" font-weight="bold" fill="#b45309">9</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ②',
+        question: '2と3と4の最小公倍数はいくつですか？',
+        hint: '4の倍数（4, 8, 12...）から、2でも3でもわり切れる数をさがしてみよう！',
+        hintNums: [2, 3, 4],
+        hintMax: 16,
+        options: ['6', '9', '12', '24'],
+        answer: '12',
+        explanation: '12 が 2でも3でも4でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#be185d">2</text>
+          <circle cx="68" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#0369a1">3</text>
+          <circle cx="50" cy="70" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="20" font-weight="bold" fill="#15803d">4</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ③',
+        question: '2と3と5の最小公倍数はいくつですか？',
+        hint: '5の倍数（5, 10, 15, 20, 25, 30...）から、2でも3でもわり切れる数をさがそう！',
+        hintNums: [2, 3, 5],
+        hintMax: 30,
+        options: ['10', '15', '20', '30'],
+        answer: '30',
+        explanation: '30 が 2でも3でも5でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#be185d">2</text>
+          <circle cx="68" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#0369a1">3</text>
+          <circle cx="50" cy="70" r="22" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="20" font-weight="bold" fill="#b45309">5</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ④',
+        question: '3と4と6の最小公倍数はいくつですか？',
+        hint: '6の倍数（6, 12, 18...）から、3でも4でもわり切れる数をさがそう！',
+        hintNums: [3, 4, 6],
+        hintMax: 24,
+        options: ['12', '18', '24', '36'],
+        answer: '12',
+        explanation: '12 が 3でも4でも6でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#0369a1">3</text>
+          <circle cx="68" cy="40" r="22" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="20" font-weight="bold" fill="#be185d">4</text>
+          <circle cx="50" cy="70" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="20" font-weight="bold" fill="#15803d">6</text>
+        </svg>`,
+        diagram: null
+      },
+      // --- 7. PDFから追加：2つの数の公倍数・生活の問題 ---
+      {
+        badge: '日数',
+        title: 'そうじの日',
+        question: 'エリカさんは、ゆかそうじは3日ごとに、まどそうじは5日ごとにします。今日いっしょにそうじしたあと、次にゆかとまどを同時にそうじするのは何日後ですか？',
+        hint: '3の倍数と5の倍数の両方にある、いちばん小さい数をさがそう！',
+        hintNums: [3, 5],
+        hintMax: 30,
+        options: ['8日後', '12日後', '15日後', '20日後'],
+        answer: '15日後',
+        explanation: '3と5の最小公倍数は 15 なので、次に同時にそうじするのは 15日後 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="20" width="60" height="60" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="3"/>
+          <line x1="50" y1="20" x2="50" y2="80" stroke="#0284c7" stroke-width="3"/>
+          <line x1="20" y1="50" x2="80" y2="50" stroke="#0284c7" stroke-width="3"/>
+          <text x="50" y="95" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">3日 / 5日</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '高さ',
+        title: '箱を積み上げよう',
+        question: '高さ12cmの箱と、高さ9cmの箱をそれぞれ積み上げていきます。最初に高さが等しくなるのは、何cmのときですか？',
+        hint: '12の倍数（12, 24, 36...）から、9でわり切れる数をさがそう！',
+        hintNums: [9, 12],
+        hintMax: 48,
+        options: ['21cm', '24cm', '36cm', '48cm'],
+        answer: '36cm',
+        explanation: '12と9の最小公倍数は 36 なので、36cm（12cmが3こ、9cmが4こ）で高さが等しくなります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="55" width="24" height="25" rx="3" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+          <rect x="20" y="30" width="24" height="25" rx="3" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+          <rect x="56" y="61" width="24" height="19" rx="3" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <rect x="56" y="42" width="24" height="19" rx="3" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <rect x="56" y="23" width="24" height="19" rx="3" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <text x="50" y="95" text-anchor="middle" font-size="11" font-weight="bold" fill="#334155">12cm / 9cm</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '日数',
+        title: 'セールとイベント',
+        question: 'しょうてんがいでは、4日に1回セールが行われ、6日に1回イベントが行われます。今日、同時に行われたあと、次に同時に行われるのは何日後ですか？',
+        hint: '6の倍数（6, 12, 18...）から、4でわり切れる数をさがそう！',
+        hintNums: [4, 6],
+        hintMax: 24,
+        options: ['10日後', '12日後', '18日後', '24日後'],
+        answer: '12日後',
+        explanation: '4と6の最小公倍数は 12 なので、次に同時に行われるのは 12日後 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="18" y="28" width="64" height="44" rx="6" fill="#fbcfe8" stroke="#db2777" stroke-width="3"/>
+          <text x="50" y="48" text-anchor="middle" font-size="13" font-weight="bold" fill="#9d174d">SALE</text>
+          <text x="50" y="64" text-anchor="middle" font-size="11" font-weight="bold" fill="#be185d">4日 / 6日</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: '普通列車と特急列車',
+        question: 'えきでは、普通列車が8分ごとに、特急列車が12分ごとに発車します。8時に同時に発車したあと、次に同時に発車するのは何時何分ですか？',
+        hint: '8と12の最小公倍数は何分かな？',
+        hintNums: [8, 12],
+        hintMax: 36,
+        options: ['8時16分', '8時20分', '8時24分', '8時36分'],
+        answer: '8時24分',
+        explanation: '8と12の最小公倍数は 24 なので、次に同時に発車するのは 8時24分 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="18" y="30" width="64" height="36" rx="8" fill="#a7f3d0" stroke="#059669" stroke-width="3"/>
+          <circle cx="34" cy="70" r="7" fill="#334155"/><circle cx="66" cy="70" r="7" fill="#334155"/>
+          <text x="50" y="54" text-anchor="middle" font-size="13" font-weight="bold" fill="#065f46">8分 / 12分</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: '2つのバス',
+        question: 'バス停では、6分ごとにえき行きのバスが出て、8分ごとに市役所行きのバスが出ます。今、2つのバスが同時に出ました。次に同時に出るのは何分後ですか？',
+        hint: '8の倍数（8, 16, 24...）から、6でわり切れる数をさがそう！',
+        hintNums: [6, 8],
+        hintMax: 32,
+        options: ['14分後', '16分後', '24分後', '48分後'],
+        answer: '24分後',
+        explanation: '6と8の最小公倍数は 24 なので、次に同時に出るのは 24分後 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="18" y="28" width="64" height="38" rx="8" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <circle cx="34" cy="70" r="7" fill="#334155"/><circle cx="66" cy="70" r="7" fill="#334155"/>
+          <text x="50" y="52" text-anchor="middle" font-size="13" font-weight="bold" fill="#92400e">6分 / 8分</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '日数',
+        title: 'サッカーと野球',
+        question: 'スポーツ公園では、5日ごとにサッカーの試合があり、8日ごとに野球の試合があります。今日、同じ日に試合があったあと、次に同じ日に試合があるのは何日後ですか？',
+        hint: '8の倍数（8, 16, 24, 32, 40...）から、5でわり切れる数をさがそう！',
+        hintNums: [5, 8],
+        hintMax: 40,
+        options: ['13日後', '24日後', '32日後', '40日後'],
+        answer: '40日後',
+        explanation: '5と8の最小公倍数は 40 なので、次に同じ日に試合があるのは 40日後 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="35" cy="48" r="18" fill="#ffffff" stroke="#334155" stroke-width="3"/>
+          <circle cx="65" cy="48" r="18" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <text x="50" y="88" text-anchor="middle" font-size="11" font-weight="bold" fill="#334155">5日 / 8日</text>
+        </svg>`,
+        diagram: null
+      },
+      // --- 8. PDFから追加：3つの列車の同時発車 ---
+      {
+        badge: '3つの数',
+        title: '3つの列車の同時発車 ①',
+        question: '普通列車は9分ごと、急行列車は12分ごと、特急列車は15分ごとに発車します。7時に3つ同時に発車したあと、次に同時に発車するのは何時ですか？',
+        hint: '9・12・15の最小公倍数は180分（3時間）だよ！',
+        hintNums: [9, 12, 15],
+        hintMax: 180,
+        options: ['8時', '9時', '10時', '11時'],
+        answer: '10時',
+        explanation: '9と12と15の最小公倍数は 180分（3時間）なので、7時の3時間後の 10時 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="14" y="30" width="72" height="36" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="3"/>
+          <circle cx="30" cy="70" r="6" fill="#334155"/><circle cx="70" cy="70" r="6" fill="#334155"/>
+          <text x="50" y="53" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">9 / 12 / 15分</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの列車の同時発車 ②',
+        question: '普通列車は5分ごと、急行列車は8分ごと、特急列車は12分ごとに発車します。9時に3つ同時に発車したあと、次に同時に発車するのは何時ですか？',
+        hint: '5・8・12の最小公倍数は120分（2時間）だよ！',
+        hintNums: [5, 8, 12],
+        hintMax: 120,
+        options: ['10時', '10時30分', '11時', '12時'],
+        answer: '11時',
+        explanation: '5と8と12の最小公倍数は 120分（2時間）なので、9時の2時間後の 11時 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="14" y="30" width="72" height="36" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="3"/>
+          <circle cx="30" cy="70" r="6" fill="#334155"/><circle cx="70" cy="70" r="6" fill="#334155"/>
+          <text x="50" y="53" text-anchor="middle" font-size="11" font-weight="bold" fill="#be185d">5 / 8 / 12分</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの列車の同時発車 ③',
+        question: '普通列車は4分ごと、急行列車は8分ごと、特急列車は18分ごとに発車します。9時に3つ同時に発車したあと、次に同時に発車するのは何時何分ですか？',
+        hint: '18の倍数（18, 36, 54, 72...）から、4でも8でもわり切れる数をさがそう！',
+        hintNums: [4, 8, 18],
+        hintMax: 72,
+        options: ['9時36分', '9時54分', '10時12分', '10時30分'],
+        answer: '10時12分',
+        explanation: '4と8と18の最小公倍数は 72分（1時間12分）なので、9時の1時間12分後の 10時12分 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="14" y="30" width="72" height="36" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="3"/>
+          <circle cx="30" cy="70" r="6" fill="#334155"/><circle cx="70" cy="70" r="6" fill="#334155"/>
+          <text x="50" y="53" text-anchor="middle" font-size="11" font-weight="bold" fill="#15803d">4 / 8 / 18分</text>
+        </svg>`,
+        diagram: null
+      },
+      // --- 9. さらに25問追加（合計50問） ---
+      {
+        badge: '公倍数',
+        title: 'ダンスの組みかえ ③',
+        question: '3人1組から5人1組に組みかえをします。全部で何人のときに、組みかえがうまくいきますか？（いちばん少ない人数をえらぼう）',
+        hint: '5の倍数（5, 10, 15...）から、3でわり切れる数をさがそう！',
+        hintNums: [3, 5],
+        hintMax: 30,
+        options: ['8人', '12人', '15人', '20人'],
+        answer: '15人',
+        explanation: '3と5の最小公倍数は 15 なので、15人のときにうまく組みかえができます！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="30" cy="35" r="10" fill="#38bdf8"/><rect x="20" y="47" width="20" height="24" rx="8" fill="#0284c7"/>
+          <circle cx="50" cy="30" r="10" fill="#facc15"/><rect x="40" y="42" width="20" height="28" rx="8" fill="#ca8a04"/>
+          <circle cx="70" cy="35" r="10" fill="#f472b6"/><rect x="60" y="47" width="20" height="24" rx="8" fill="#db2777"/>
+          <text x="50" y="90" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">3人 ⇔ 5人</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '公倍数',
+        title: 'グループ分け ②',
+        question: '4人1組でも7人1組でも、あまりが出ないようにグループ分けができます。子どもは少なくても何人いますか？',
+        hint: '7の倍数（7, 14, 21, 28...）から、4でわり切れる数をさがそう！',
+        hintNums: [4, 7],
+        hintMax: 28,
+        options: ['11人', '21人', '24人', '28人'],
+        answer: '28人',
+        explanation: '4と7の最小公倍数は 28 なので、少なくても28人います！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="30" cy="35" r="10" fill="#38bdf8"/><rect x="20" y="47" width="20" height="24" rx="8" fill="#0284c7"/>
+          <circle cx="50" cy="30" r="10" fill="#a7f3d0"/><rect x="40" y="42" width="20" height="28" rx="8" fill="#059669"/>
+          <circle cx="70" cy="35" r="10" fill="#f472b6"/><rect x="60" y="47" width="20" height="24" rx="8" fill="#db2777"/>
+          <text x="50" y="90" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">4人 ⇔ 7人</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '公倍数',
+        title: 'グループ分け ③',
+        question: '6人1組でも8人1組でも、あまりが出ないようにグループ分けができます。子どもは少なくても何人いますか？',
+        hint: '8の倍数（8, 16, 24...）から、6でわり切れる数をさがそう！',
+        hintNums: [6, 8],
+        hintMax: 32,
+        options: ['14人', '16人', '24人', '48人'],
+        answer: '24人',
+        explanation: '6と8の最小公倍数は 24 なので、少なくても24人います！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="30" cy="35" r="10" fill="#fde68a"/><rect x="20" y="47" width="20" height="24" rx="8" fill="#d97706"/>
+          <circle cx="50" cy="30" r="10" fill="#38bdf8"/><rect x="40" y="42" width="20" height="28" rx="8" fill="#0284c7"/>
+          <circle cx="70" cy="35" r="10" fill="#a7f3d0"/><rect x="60" y="47" width="20" height="24" rx="8" fill="#059669"/>
+          <text x="50" y="90" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">6人 ⇔ 8人</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '最小公倍数',
+        title: 'タイルで正方形（1辺の長さ）④',
+        question: 'たて8cm、横10cmの長方形のタイルをならべて、いちばん小さい正方形をつくります。1辺の長さは何cmになりますか？',
+        hint: '10の倍数（10, 20, 30, 40...）から、8でわり切れる数をさがそう！',
+        hintNums: [8, 10],
+        hintMax: 40,
+        options: ['18cm', '20cm', '40cm', '80cm'],
+        answer: '40cm',
+        explanation: '8と10の最小公倍数は 40 なので、1辺は 40cm になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="30" width="60" height="45" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="3"/>
+          <text x="50" y="22" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">10cm</text>
+          <text x="10" y="57" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1" transform="rotate(-90 10 57)">8cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(8, 10, 5, 4, 40)
+      },
+      {
+        badge: '最小公倍数',
+        title: 'タイルで正方形（1辺の長さ）⑤',
+        question: 'たて6cm、横10cmの長方形のタイルをならべて、いちばん小さい正方形をつくります。1辺の長さは何cmになりますか？',
+        hint: '10の倍数（10, 20, 30...）から、6でわり切れる数をさがそう！',
+        hintNums: [6, 10],
+        hintMax: 40,
+        options: ['16cm', '20cm', '30cm', '60cm'],
+        answer: '30cm',
+        explanation: '6と10の最小公倍数は 30 なので、1辺は 30cm になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="30" width="60" height="40" rx="4" fill="#fbcfe8" stroke="#db2777" stroke-width="3"/>
+          <text x="50" y="22" text-anchor="middle" font-size="12" font-weight="bold" fill="#9d174d">10cm</text>
+          <text x="10" y="55" text-anchor="middle" font-size="11" font-weight="bold" fill="#9d174d" transform="rotate(-90 10 55)">6cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(6, 10, 5, 3, 30)
+      },
+      {
+        badge: '最小公倍数',
+        title: 'タイルで正方形（1辺の長さ）⑥',
+        question: 'たて9cm、横12cmの長方形のタイルをならべて、いちばん小さい正方形をつくります。1辺の長さは何cmになりますか？',
+        hint: '12の倍数（12, 24, 36...）から、9でわり切れる数をさがそう！',
+        hintNums: [9, 12],
+        hintMax: 48,
+        options: ['21cm', '24cm', '36cm', '48cm'],
+        answer: '36cm',
+        explanation: '9と12の最小公倍数は 36 なので、1辺は 36cm になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="30" width="60" height="45" rx="4" fill="#dcfce7" stroke="#16a34a" stroke-width="3"/>
+          <text x="50" y="22" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">12cm</text>
+          <text x="10" y="57" text-anchor="middle" font-size="11" font-weight="bold" fill="#15803d" transform="rotate(-90 10 57)">9cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(9, 12, 4, 3, 36)
+      },
+      {
+        badge: 'タイル応用',
+        title: 'タイルで正方形（まい数）③',
+        question: 'たて6cm、横9cmのタイルで1辺18cmの正方形をつくるとき、タイルは全部で何まい必要ですか？',
+        hint: 'たては 18÷6＝3まい、横は 18÷9＝2まい だから、3×2 を計算しよう！',
+        hintNums: [6, 9],
+        hintMax: 18,
+        options: ['5まい', '6まい', '9まい', '12まい'],
+        answer: '6まい',
+        explanation: 'たて3まい × 横2まい ＝ 全部で6まい必要です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="25" y="20" width="25" height="18" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+          <rect x="50" y="20" width="25" height="18" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <text x="50" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#92400e">1辺 18cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(6, 9, 3, 2, 18)
+      },
+      {
+        badge: 'タイル応用',
+        title: 'タイルで正方形（まい数）④',
+        question: 'たて8cm、横12cmのタイルで1辺24cmの正方形をつくるとき、タイルは全部で何まい必要ですか？',
+        hint: 'たては 24÷8＝3まい、横は 24÷12＝2まい だから、3×2 を計算しよう！',
+        hintNums: [8, 12],
+        hintMax: 24,
+        options: ['5まい', '6まい', '8まい', '12まい'],
+        answer: '6まい',
+        explanation: 'たて3まい × 横2まい ＝ 全部で6まい必要です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="25" y="20" width="25" height="18" fill="#a7f3d0" stroke="#059669" stroke-width="2"/>
+          <rect x="50" y="20" width="25" height="18" fill="#fbcfe8" stroke="#db2777" stroke-width="2"/>
+          <text x="50" y="75" text-anchor="middle" font-size="12" font-weight="bold" fill="#065f46">1辺 24cm</text>
+        </svg>`,
+        diagram: () => buildTileDiagram(8, 12, 3, 2, 24)
+      },
+      {
+        badge: '高さ',
+        title: '箱を積み上げよう ②',
+        question: '高さ8cmの箱と、高さ6cmの箱をそれぞれ積み上げていきます。最初に高さが等しくなるのは、何cmのときですか？',
+        hint: '8の倍数（8, 16, 24...）から、6でわり切れる数をさがそう！',
+        hintNums: [6, 8],
+        hintMax: 32,
+        options: ['14cm', '16cm', '24cm', '48cm'],
+        answer: '24cm',
+        explanation: '8と6の最小公倍数は 24 なので、24cmで高さが等しくなります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="55" width="24" height="25" rx="3" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+          <rect x="20" y="30" width="24" height="25" rx="3" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+          <rect x="56" y="61" width="24" height="19" rx="3" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <rect x="56" y="42" width="24" height="19" rx="3" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <rect x="56" y="23" width="24" height="19" rx="3" fill="#bae6fd" stroke="#0284c7" stroke-width="2"/>
+          <text x="50" y="95" text-anchor="middle" font-size="11" font-weight="bold" fill="#334155">8cm / 6cm</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '高さ',
+        title: '箱を積み上げよう ③',
+        question: '高さ10cmの箱と、高さ15cmの箱をそれぞれ積み上げていきます。最初に高さが等しくなるのは、何cmのときですか？',
+        hint: '15の倍数（15, 30, 45...）から、10でわり切れる数をさがそう！',
+        hintNums: [10, 15],
+        hintMax: 45,
+        options: ['25cm', '30cm', '45cm', '60cm'],
+        answer: '30cm',
+        explanation: '10と15の最小公倍数は 30 なので、30cmで高さが等しくなります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="50" width="24" height="30" rx="3" fill="#a7f3d0" stroke="#059669" stroke-width="2"/>
+          <rect x="20" y="20" width="24" height="30" rx="3" fill="#a7f3d0" stroke="#059669" stroke-width="2"/>
+          <rect x="56" y="60" width="24" height="20" rx="3" fill="#fbcfe8" stroke="#db2777" stroke-width="2"/>
+          <rect x="56" y="40" width="24" height="20" rx="3" fill="#fbcfe8" stroke="#db2777" stroke-width="2"/>
+          <rect x="56" y="20" width="24" height="20" rx="3" fill="#fbcfe8" stroke="#db2777" stroke-width="2"/>
+          <text x="50" y="95" text-anchor="middle" font-size="11" font-weight="bold" fill="#334155">10cm / 15cm</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: 'ふんすいの同時発射 ②',
+        question: '上のふんすいは8分ごと、下のふんすいは12分ごとに水をふき上げます。午前9時に同時だったあと、次に同時にふき上げるのは何時何分ですか？',
+        hint: '8と12の最小公倍数は24分だよ！',
+        hintNums: [8, 12],
+        hintMax: 36,
+        options: ['午前9時16分', '午前9時20分', '午前9時24分', '午前9時36分'],
+        answer: '午前9時24分',
+        explanation: '8と12の最小公倍数は 24 なので、24分後の午前9時24分です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <path d="M50 75 Q30 30 20 45" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 75 Q70 30 80 45" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 75 Q50 15 50 30" fill="none" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/>
+          <rect x="25" y="75" width="50" height="12" rx="6" fill="#64748b"/>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: 'ふんすいの同時発射 ③',
+        question: '上のふんすいは9分ごと、下のふんすいは12分ごとに水をふき上げます。午前10時に同時だったあと、次に同時にふき上げるのは何時何分ですか？',
+        hint: '12の倍数（12, 24, 36...）から、9でわり切れる数をさがそう！',
+        hintNums: [9, 12],
+        hintMax: 48,
+        options: ['午前10時21分', '午前10時24分', '午前10時36分', '午前10時48分'],
+        answer: '午前10時36分',
+        explanation: '9と12の最小公倍数は 36 なので、36分後の午前10時36分です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <path d="M50 75 Q30 30 20 45" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 75 Q70 30 80 45" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 75 Q50 15 50 30" fill="none" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/>
+          <rect x="25" y="75" width="50" height="12" rx="6" fill="#64748b"/>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: '2つのベル ②',
+        question: 'Aのベルは10分ごと、Bのベルは15分ごとになります。午前8時に同時になったあと、次に同時になるのは何時何分ですか？',
+        hint: '15の倍数（15, 30, 45...）から、10でわり切れる数をさがそう！',
+        hintNums: [10, 15],
+        hintMax: 45,
+        options: ['午前8時20分', '午前8時25分', '午前8時30分', '午前8時45分'],
+        answer: '午前8時30分',
+        explanation: '10と15の最小公倍数は 30 なので、午前8時30分に同時になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <path d="M50 18 C32 18 24 34 24 55 L16 68 L84 68 L76 55 C76 34 68 18 50 18 Z" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <circle cx="50" cy="75" r="8" fill="#d97706"/>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: '2つのベル ③',
+        question: 'Aのベルは12分ごと、Bのベルは18分ごとになります。午後1時に同時になったあと、次に同時になるのは何時何分ですか？',
+        hint: '18の倍数（18, 36, 54...）から、12でわり切れる数をさがそう！',
+        hintNums: [12, 18],
+        hintMax: 54,
+        options: ['午後1時24分', '午後1時30分', '午後1時36分', '午後1時54分'],
+        answer: '午後1時36分',
+        explanation: '12と18の最小公倍数は 36 なので、午後1時36分に同時になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <path d="M50 18 C32 18 24 34 24 55 L16 68 L84 68 L76 55 C76 34 68 18 50 18 Z" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <circle cx="50" cy="75" r="8" fill="#d97706"/>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '時こく',
+        title: '2つのバス ②',
+        question: 'バス停では、10分ごとにA行き、12分ごとにB行きのバスが出ます。今同時に出たあと、次に同時に出るのは何分後ですか？',
+        hint: '12の倍数（12, 24, 36, 48, 60...）から、10でわり切れる数をさがそう！',
+        hintNums: [10, 12],
+        hintMax: 60,
+        options: ['22分後', '36分後', '48分後', '60分後'],
+        answer: '60分後',
+        explanation: '10と12の最小公倍数は 60 なので、次に同時に出るのは 60分後 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="18" y="28" width="64" height="38" rx="8" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/>
+          <circle cx="34" cy="70" r="7" fill="#334155"/><circle cx="66" cy="70" r="7" fill="#334155"/>
+          <text x="50" y="52" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">10分 / 12分</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '日数',
+        title: 'そうじの日 ②',
+        question: 'ゆかそうじは4日ごと、おふろそうじは6日ごとにします。今日いっしょにしたあと、次に同時にするのは何日後ですか？',
+        hint: '4と6の最小公倍数をもとめよう！',
+        hintNums: [4, 6],
+        hintMax: 24,
+        options: ['10日後', '12日後', '18日後', '24日後'],
+        answer: '12日後',
+        explanation: '4と6の最小公倍数は 12 なので、次に同時にするのは 12日後 です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="20" width="60" height="60" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="3"/>
+          <line x1="50" y1="20" x2="50" y2="80" stroke="#0284c7" stroke-width="3"/>
+          <line x1="20" y1="50" x2="80" y2="50" stroke="#0284c7" stroke-width="3"/>
+          <text x="50" y="95" text-anchor="middle" font-size="11" font-weight="bold" fill="#0369a1">4日 / 6日</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '日数',
+        title: '花の水やり',
+        question: 'バラは3日ごと、チューリップは7日ごとに水をやります。今日いっしょにやったあと、次に同時に水をやるのは何日後ですか？',
+        hint: '7の倍数（7, 14, 21...）から、3でわり切れる数をさがそう！',
+        hintNums: [3, 7],
+        hintMax: 28,
+        options: ['10日後', '14日後', '21日後', '28日後'],
+        answer: '21日後',
+        explanation: '3と7の最小公倍数は 21 なので、21日後に同時に水をやります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="50" cy="45" r="22" fill="#fbcfe8" stroke="#db2777" stroke-width="3"/>
+          <line x1="50" y1="67" x2="50" y2="88" stroke="#16a34a" stroke-width="5"/>
+          <text x="50" y="50" text-anchor="middle" font-size="12" font-weight="bold" fill="#9d174d">3日 / 7日</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '日数',
+        title: '図書館と習い事',
+        question: '図書館へは6日ごと、ピアノへは7日ごとに行きます。今日両方へ行ったあと、次に両方へ行くのは何日後ですか？',
+        hint: '7の倍数から、6でわり切れる数をさがそう！',
+        hintNums: [6, 7],
+        hintMax: 42,
+        options: ['13日後', '28日後', '36日後', '42日後'],
+        answer: '42日後',
+        explanation: '6と7の最小公倍数は 42 なので、42日後に両方へ行きます！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <rect x="20" y="25" width="60" height="50" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="3"/>
+          <text x="50" y="55" text-anchor="middle" font-size="12" font-weight="bold" fill="#92400e">6日 / 7日</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: 'おかいもの',
+        title: 'えんぴつと消しゴム',
+        question: '1箱に 8本入りのえんぴつと、6こ入りの消しゴムがあります。同じ数ずつ買うには、少なくてもそれぞれいくつずつになりますか？',
+        hint: '8と6の最小公倍数が答えだよ！',
+        hintNums: [6, 8],
+        hintMax: 32,
+        options: ['14こ', '16こ', '24こ', '48こ'],
+        answer: '24こ',
+        explanation: '8と6の最小公倍数は 24 なので、それぞれ 24ずつ（えんぴつ3箱、消しゴム4箱）になります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="38" cy="50" r="18" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/>
+          <circle cx="62" cy="50" r="18" fill="#a7f3d0" stroke="#059669" stroke-width="3"/>
+          <text x="38" y="55" text-anchor="middle" font-size="13" font-weight="bold" fill="#0369a1">8</text>
+          <text x="62" y="55" text-anchor="middle" font-size="13" font-weight="bold" fill="#065f46">6</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: 'おかいもの',
+        title: 'クッキーとチョコ',
+        question: '1ふくろに 10まい入りのクッキーと、12こ入りのチョコがあります。同じ数ずつ買うには、少なくてもそれぞれいくつずつになりますか？',
+        hint: '12の倍数（12, 24, 36, 48, 60...）から、10でわり切れる数をさがそう！',
+        hintNums: [10, 12],
+        hintMax: 60,
+        options: ['22こ', '36こ', '48こ', '60こ'],
+        answer: '60こ',
+        explanation: '10と12の最小公倍数は 60 なので、それぞれ 60ずつになります！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="38" cy="50" r="18" fill="#fde68a" stroke="#d97706" stroke-width="3"/>
+          <circle cx="62" cy="50" r="18" fill="#fbcfe8" stroke="#db2777" stroke-width="3"/>
+          <text x="38" y="55" text-anchor="middle" font-size="12" font-weight="bold" fill="#92400e">10</text>
+          <text x="62" y="55" text-anchor="middle" font-size="12" font-weight="bold" fill="#9d174d">12</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ⑤',
+        question: '6と8と12の最小公倍数はいくつですか？',
+        hint: '12の倍数（12, 24...）から、6でも8でもわり切れる数をさがそう！',
+        hintNums: [6, 8, 12],
+        hintMax: 36,
+        options: ['12', '24', '36', '48'],
+        answer: '24',
+        explanation: '24 が 6でも8でも12でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#0369a1">6</text>
+          <circle cx="68" cy="40" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#15803d">8</text>
+          <circle cx="50" cy="70" r="22" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="16" font-weight="bold" fill="#b45309">12</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ⑥',
+        question: '5と10と15の最小公倍数はいくつですか？',
+        hint: '15の倍数（15, 30...）から、5でも10でもわり切れる数をさがそう！',
+        hintNums: [5, 10, 15],
+        hintMax: 45,
+        options: ['15', '20', '30', '45'],
+        answer: '30',
+        explanation: '30 が 5でも10でも15でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#be185d">5</text>
+          <circle cx="68" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="16" font-weight="bold" fill="#0369a1">10</text>
+          <circle cx="50" cy="70" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="16" font-weight="bold" fill="#15803d">15</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ⑦',
+        question: '6と12と18の最小公倍数はいくつですか？',
+        hint: '18の倍数（18, 36...）から、6でも12でもわり切れる数をさがそう！',
+        hintNums: [6, 12, 18],
+        hintMax: 54,
+        options: ['18', '24', '36', '54'],
+        answer: '36',
+        explanation: '36 が 6でも12でも18でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#0369a1">6</text>
+          <circle cx="68" cy="40" r="22" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="16" font-weight="bold" fill="#be185d">12</text>
+          <circle cx="50" cy="70" r="22" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="16" font-weight="bold" fill="#b45309">18</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ⑧',
+        question: '4と6と15の最小公倍数はいくつですか？',
+        hint: '15の倍数（15, 30, 45, 60...）から、4でも6でもわり切れる数をさがそう！',
+        hintNums: [4, 6, 15],
+        hintMax: 60,
+        options: ['30', '45', '60', '90'],
+        answer: '60',
+        explanation: '60 が 4でも6でも15でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#15803d">4</text>
+          <circle cx="68" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#0369a1">6</text>
+          <circle cx="50" cy="70" r="22" fill="#fce7f3" stroke="#db2777" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="16" font-weight="bold" fill="#be185d">15</text>
+        </svg>`,
+        diagram: null
+      },
+      {
+        badge: '3つの数',
+        title: '3つの数の最小公倍数 ⑨',
+        question: '6と9と12の最小公倍数はいくつですか？',
+        hint: '12の倍数（12, 24, 36...）から、6でも9でもわり切れる数をさがそう！',
+        hintNums: [6, 9, 12],
+        hintMax: 48,
+        options: ['18', '24', '36', '48'],
+        answer: '36',
+        explanation: '36 が 6でも9でも12でもわり切れるいちばん小さい数です！',
+        visual: `<svg viewBox="0 0 100 100" width="80" height="80">
+          <circle cx="32" cy="40" r="22" fill="#e0f2fe" stroke="#0284c7" stroke-width="2"/>
+          <text x="32" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#0369a1">6</text>
+          <circle cx="68" cy="40" r="22" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <text x="68" y="47" text-anchor="middle" font-size="18" font-weight="bold" fill="#b45309">9</text>
+          <circle cx="50" cy="70" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+          <text x="50" y="77" text-anchor="middle" font-size="16" font-weight="bold" fill="#15803d">12</text>
+        </svg>`,
+        diagram: null
+      }
+    ];
+
+    const textbookDeck = new QuestionDeck(TEXTBOOK_QUESTIONS.map((_, i) => i));
+    let tbCurrentIndex = 0;
+    let tbAnswered = false;
+
+    // 添付画像と同じレイアウト：右にタイル図、その左側に「たて ○cm（○まい）」を表示
+    function buildTileDiagram(h = 6, w = 8, rows = 4, cols = 3, side = 24) {
+      let html = `<div class="bg-white p-2.5 sm:p-3 rounded-xl border-2 border-emerald-300 shadow-sm flex items-center gap-2.5">
+        <div class="text-xs font-extrabold text-emerald-800 text-right leading-tight shrink-0">
+          たて ${side}cm<br>（${rows}まい）
+        </div>
+        <div class="flex flex-col items-center">
+          <div class="text-xs font-extrabold text-emerald-800 mb-1">よこ ${side}cm（${cols}まい）</div>
+          <div class="grid gap-1" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr));">`;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const bg = (r + c) % 2 === 0 ? 'bg-sky-200 border-sky-400 text-sky-900' : 'bg-amber-200 border-amber-400 text-amber-900';
+          html += `<div class="tile-anim w-14 h-8 sm:w-16 sm:h-9 border-2 text-xs font-extrabold flex items-center justify-center rounded ${bg}" style="animation-delay:${(r * cols + c) * 0.05}s">${h}×${w}</div>`;
+        }
+      }
+      html += `</div></div></div>`;
+      return html;
+    }
+
+    function nextTextbookRound() {
+      tbCurrentIndex = textbookDeck.next();
+      tbAnswered = false;
+      const q = TEXTBOOK_QUESTIONS[tbCurrentIndex];
+
+      document.getElementById('tb-index').textContent = TEXTBOOK_QUESTIONS.length - textbookDeck.queue.length;
+      document.getElementById('tb-total').textContent = TEXTBOOK_QUESTIONS.length;
+      document.getElementById('tb-badge').textContent = q.badge;
+      document.getElementById('tb-title').textContent = q.title;
+      document.getElementById('tb-question').textContent = q.question;
+      document.getElementById('tb-visual').innerHTML = q.visual;
+      document.getElementById('tb-hint-text').textContent = `💡 ヒント：${q.hint}`;
+      const hintPanels = document.getElementById('tb-hint-panels');
+      hintPanels.innerHTML = '';
+      if (q.hintNums && q.hintNums.length > 0) {
+        const badgeColors = ['border-sky-300 text-sky-700', 'border-indigo-300 text-indigo-700', 'border-emerald-300 text-emerald-700'];
+        const calcLcm = q.hintNums.reduce((acc, n) => lcm(acc, n), 1);
+        const maxVal = Math.max(q.hintMax || 36, calcLcm);
+        q.hintNums.forEach((num, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2 bg-white/80 rounded-lg px-2 py-1 border border-amber-200';
+          const label = document.createElement('span');
+          label.className = `shrink-0 w-20 text-center text-xs font-extrabold bg-white border-2 rounded-lg py-0.5 ${badgeColors[idx % badgeColors.length]}`;
+          label.textContent = `${num}の倍数`;
+          row.appendChild(label);
+
+          const numsWrap = document.createElement('div');
+          numsWrap.className = 'flex flex-wrap gap-1';
+          for (let v = num; v <= maxVal; v += num) {
+            const chip = document.createElement('span');
+            chip.className = 'inline-block w-9 text-center text-xs sm:text-sm font-extrabold bg-white border border-slate-300 rounded-md py-0.5 text-slate-700';
+            chip.textContent = v;
+            numsWrap.appendChild(chip);
+          }
+          row.appendChild(numsWrap);
+          hintPanels.appendChild(row);
+        });
+      }
+      document.getElementById('tb-hint-box').classList.add('hidden');
+      document.getElementById('tb-feedback').classList.add('hidden');
+      document.getElementById('tb-next-btn').classList.add('hidden');
+
+      const opts = document.getElementById('tb-options');
+      opts.innerHTML = '';
+      q.options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-pop bg-white hover:bg-pink-50 border-2 border-pink-300 rounded-xl py-3 px-4 text-base sm:text-xl font-extrabold text-slate-800 shadow-sm';
+        btn.textContent = opt;
+        btn.onclick = () => onTextbookAnswer(opt, btn);
+        opts.appendChild(btn);
+      });
+    }
+
+    function toggleTbHint() {
+      document.getElementById('tb-hint-box').classList.toggle('hidden');
+    }
+
+    function onTextbookAnswer(selected, btn) {
+      if (tbAnswered) return;
+      const q = TEXTBOOK_QUESTIONS[tbCurrentIndex];
+      const fb = document.getElementById('tb-feedback');
+      const fbTitle = document.getElementById('tb-feedback-title');
+      const fbText = document.getElementById('tb-feedback-text');
+      const diag = document.getElementById('tb-diagram');
+
+      if (selected === q.answer) {
+        tbAnswered = true;
+        playSparkleSound();
+        btn.className = 'bg-yellow-200 border-2 border-amber-500 rounded-xl py-3 px-4 text-base sm:text-xl font-extrabold text-amber-900 shadow';
+        fb.className = 'flex-1 min-h-0 rounded-xl p-3.5 sm:p-4 border-2 flex items-center justify-between gap-4 bg-emerald-50 border-emerald-300 text-emerald-900';
+        fbTitle.textContent = '★ 大正解！ ★';
+        fbText.textContent = q.explanation;
+        diag.innerHTML = q.diagram ? q.diagram() : '';
+        fb.classList.remove('hidden');
+        document.getElementById('tb-next-btn').classList.remove('hidden');
+        animateSingleStarFromElement(btn, () => addStar(0));
+      } else {
+        playWrongSound();
+        btn.classList.remove('shake');
+        void btn.offsetWidth;
+        btn.classList.add('shake');
+        fb.className = 'flex-1 min-h-0 rounded-xl p-3.5 sm:p-4 border-2 flex items-center justify-between gap-4 bg-rose-50 border-rose-300 text-rose-800';
+        fbTitle.textContent = 'おしい！ もういちど かんがえてみよう。';
+        fbText.textContent = 'ヒントボタンもおしてみてね。';
+        diag.innerHTML = '';
+        fb.classList.remove('hidden');
+      }
+    }
+
+    // 初期化
+    window.addEventListener('DOMContentLoaded', () => {
+      renderStarSlots();
+    });
+  </script>
+</body>
+</html>
